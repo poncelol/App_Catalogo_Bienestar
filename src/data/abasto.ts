@@ -7,8 +7,8 @@
  * y la cobertura NAL equivale a todas las regiones.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as XLSX from 'xlsx';
 
+import { guardarTexto, leerTexto } from '@/data/almacen';
 import { catalogoAnteriorServidor, catalogoServidor, descargarExcel, pedirServidor, type CatalogoServidor } from '@/data/descarga';
 import { registrarCambios } from '@/data/novedades';
 import { SERVIDOR, urlDescarga, VINCULOS } from '@/data/vinculos';
@@ -200,7 +200,12 @@ function presentacion(cap: number | null, gram: number | null, um: string) {
   return `${cap} × ${gram} ${um}`.trim();
 }
 
-export function leerExcel(contenido: ArrayBuffer): Articulo[] {
+/**
+ * Lee el Excel del catálogo. SheetJS se carga aquí y no al abrir la app: es grande y solo hace falta cuando el
+ * catálogo cambió (si no, se usa la copia ya leída que guarda el teléfono).
+ */
+export async function leerExcel(contenido: ArrayBuffer): Promise<Articulo[]> {
+  const XLSX = await import('xlsx');
   const libro = XLSX.read(new Uint8Array(contenido), { type: 'array' });
   const hoja = libro.SheetNames.includes('VIGENTES') ? 'VIGENTES' : libro.SheetNames[0];
   const filas = XLSX.utils.sheet_to_json<unknown[]>(libro.Sheets[hoja], { header: 1, raw: true, defval: null });
@@ -311,9 +316,10 @@ export async function descargar(): Promise<Datos> {
     if (SERVIDOR && !VINCULOS.catalogo) throw e;
     contenido = await descargarExcel('catalogo');
   }
-  const datos: Datos = { articulos: leerExcel(contenido), descargado: new Date().toISOString(), origen: 'red' };
+  const datos: Datos = { articulos: await leerExcel(contenido), descargado: new Date().toISOString(), origen: 'red' };
   await calcularNovedades(anterior, datos, servidor);
-  await AsyncStorage.setItem(CLAVE_CACHE, JSON.stringify(datos)).catch(() => undefined);
+  // (en partes: ver almacen.ts. Si no se puede guardar, la app sigue con lo descargado; en desarrollo se avisa)
+  await guardarTexto(CLAVE_CACHE, JSON.stringify(datos)).catch((e: unknown) => { if (__DEV__) console.warn('No se pudo guardar la copia del catálogo:', e); });
   await servidor?.listo();
   return datos;
 }
@@ -339,7 +345,7 @@ async function calcularNovedades(copia: Datos | null, datos: Datos, s: CatalogoS
 
 export async function leerCopia(): Promise<Datos | null> {
   try {
-    const texto = await AsyncStorage.getItem(CLAVE_CACHE);
+    const texto = await leerTexto(CLAVE_CACHE);
     return texto ? { ...(JSON.parse(texto) as Datos), origen: 'copia' } : null;
   } catch {
     return null;

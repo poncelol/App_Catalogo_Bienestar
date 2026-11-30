@@ -10,7 +10,6 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
-import * as XLSX from 'xlsx';
 
 import { urlImagen, type Articulo } from '@/data/abasto';
 import { descargarExcel, pedirServidor } from '@/data/descarga';
@@ -98,7 +97,9 @@ export function creditoImagen(url: string | null): string | null {
 }
 
 /** Lee las hojas PROVEEDORES (CVE) y ARTICULOS (ART.) del Excel de imágenes. */
-function leerExcelImagenes(contenido: ArrayBuffer): MapaImagenes {
+async function leerExcelImagenes(contenido: ArrayBuffer): Promise<MapaImagenes> {
+  // (SheetJS se carga solo aquí: este respaldo casi nunca se usa, las imágenes llegan del servidor ya listas)
+  const XLSX = await import('xlsx');
   const libro = XLSX.read(new Uint8Array(contenido), { type: 'array' });
   const hoja = (nombre: string, llave: string) => {
     const ws = libro.Sheets[nombre];
@@ -146,7 +147,7 @@ export async function descargarImagenes(): Promise<boolean> {
     }
   }
   if (!LINK_IMAGENES) return false;
-  mapa = leerExcelImagenes(await descargarExcel('imagenes'));
+  mapa = await leerExcelImagenes(await descargarExcel('imagenes'));
   await AsyncStorage.setItem(CLAVE_CACHE, JSON.stringify(mapa)).catch(() => undefined);
   return true;
 }

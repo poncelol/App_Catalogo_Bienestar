@@ -139,7 +139,9 @@ export default function Articulos() {
           key={vista === 'lista' ? 'lista' : `rejilla-${columnas}`}
           data={lista}
           numColumns={vista === 'lista' ? 1 : columnas}
-          keyExtractor={(a, i) => `${a.negociacion}-${a.artId}-${i}`}
+          // Sin la posición en la lista: al filtrar, las filas que siguen se conservan en vez de dibujarse de nuevo
+          // (y sin volver a pedir sus fotos). La lista ya trae cada artículo una sola vez (filtrarArticulos)
+          keyExtractor={(a) => `${a.negociacion}-${a.artId}`}
           contentContainerStyle={[styles.lista, { gap: vista === 'lista' ? Spacing.two : espacio }]}
           columnWrapperStyle={vista === 'lista' ? undefined : { gap: espacio }}
           ListHeaderComponent={encabezadoLista}
