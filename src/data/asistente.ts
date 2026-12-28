@@ -394,8 +394,21 @@ const VACIAS = new Set(`
   distintos distintas diferente diferentes otro otra cuenta contar esten estan esta
   ese esa esos esas eso quienes mismo misma mismos mismas aquel aquella aquellos aquellas ellas
   tienes tiene tenga tengan tendras tendran porque puedo puede pueden podemos sirve sirven servir usar uso ocupo ocupa
-  ocupamos necesita necesitan necesitamos alguien algo cosa cosas
+  ocupamos necesita necesitan necesitamos alguien algo cosa cosas dar comprar conseguir
 `.split(/\s+/).filter(Boolean));
+
+/**
+ * Formas de pedir las cosas, con cualquier terminación («decirme», «mostrarme», «ayúdame», «recomiéndanos», «me
+ * gustaría»): tampoco dicen qué buscar. Si la palabra existe en el catálogo sí se busca (ver entenderParte).
+ */
+const CORTESIA = new RegExp(`^(${[
+  'pod(r|em|am)[a-z]*', 'pud(ier|es)[a-z]*', 'puede[ns]?', 'quier[a-z]*', 'quer[ei][a-z]*', 'quis[a-z]*', 'gusta(ria[ns]?|n)?',
+  'decir[a-z]*', 'di(me|nos|ga|gas|gan|game|ganme|ganos|ces|cen)', 'muestr[ae][a-z]*', 'mostrar[a-z]*', 'ensen[a-z]*',
+  'busc[aoq][a-z]*', 'encontr[a-z]*', 'encuentr[a-z]*', 'consult[aoe][a-z]*', 'averigu[a-z]*', 'ayud(a|as|ar|e|es|en)(me|nos)?',
+  'indi(ca|ques?|car)[a-z]*', 'recom(iend|end)[a-z]*', 'sugi?er[a-z]*', 'aconsej[a-z]*', 'expli(ca|que)[a-z]*', 'inform(ar|e|es)(me|nos)?',
+  'compart(ir|e|es)(me|nos)?', 'proporcion[a-z]*', 'sab(es|en|er|ria|rias|rian)', 'dar(me|nos|le)?', 'da(nos|rias?)', 'interes(a|an|aria)',
+  'necesit[a-z]*', 'ver(las?|los?|me)?', 'ay', 'disponibles?', 'encontrad[oa]s?', 'ubicad[oa]s?',
+].join('|')})$`);
 
 /**
  * Para qué sirve algo («¿qué tienes para lavar?») → los productos que sirven para eso. Cada producto va separado
@@ -456,6 +469,8 @@ export type Intencion = {
   proveedor?: { cve: string; nombre: string };
   marca?: string;
   region?: string;
+  /** Estado o unidad operativa nombrada, si no se llama igual que su región («Tlaxcala» → región Puebla). */
+  lugar?: string;
   inventario?: string;
   orden?: 'menor' | 'mayor';
   vence?: number;
@@ -596,10 +611,14 @@ function entenderParte(pregunta: string, arts: Articulo[]): Intencion {
   const hoja = hojaDe(q, arts);
   const region = SIGLAS.find((s) => aparece(ps, sinAcentos(s)) && s.length > 2)
     ?? SIGLAS.find((s) => [REGIONES[s].nombre, ...REGIONES[s].estados, ...REGIONES[s].unidades].some((l) => q.includes(sinAcentos(l))));
+  // El nombre más largo («Baja California Sur», no «Baja California»)
+  const lugar = region && [...REGIONES[region].estados, ...REGIONES[region].unidades]
+    .filter((l) => q.includes(sinAcentos(l)) && l !== REGIONES[region].nombre && !q.includes(sinAcentos(REGIONES[region].nombre)))
+    .sort((x, y) => y.length - x.length)[0];
   const usadas = new Set<string>();
   if (hoja) palabras(hoja.texto).forEach((w) => usadas.add(w));
   if (inventario && inventario !== 'PAR' && inventario !== 'Oferta') palabras(inventario).forEach((w) => usadas.add(w));
-  if (region) for (const l of [region, REGIONES[region].nombre, ...REGIONES[region].estados]) palabras(l).forEach((w) => usadas.add(w));
+  if (region) for (const l of [region, REGIONES[region].nombre, ...REGIONES[region].estados, lugar ?? '']) palabras(l).forEach((w) => usadas.add(w));
 
   // Proveedor: el que más palabras propias de su nombre comparte con la pregunta. No cuentan las que también son
   // de un producto o de una región: «aceites» es el producto, no «Aceites Grasas y Derivados»; «Sureste» es la
@@ -623,14 +642,15 @@ function entenderParte(pregunta: string, arts: Articulo[]): Intencion {
     .find((m) => new RegExp(`(^|\\s)${sinAcentos(m).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(ps.join(' ')));
   if (marca) palabras(marca).forEach((w) => usadas.add(w));
 
-  const clave = ps.filter((w) => !VACIAS.has(w) && !usadas.has(w) && !/^\d+([.,]\d+)?$/.test(w) && w.length > 1);
+  const cortesia = (w: string) => CORTESIA.test(w) && !vocabulario(arts).includes(w);
+  const clave = ps.filter((w) => !VACIAS.has(w) && !cortesia(w) && !usadas.has(w) && !/^\d+([.,]\d+)?$/.test(w) && w.length > 1);
   // Producto: la primera palabra de su nombre está en la pregunta («aceites» → Aceite vegetal comestible)
   const producto = clave
     .map((w) => arts.map((a) => palabras(a.producto)[0] ?? '').find((p) => p && aparece([w], p)))
     .find(Boolean);
 
   const i: Intencion = {
-    pide: 'articulos', clave, producto, marca, region, inventario, orden, vence, vencidas, hoja: hoja?.clave, ...rangoPrecio(q),
+    pide: 'articulos', clave, producto, marca, region, lugar, inventario, orden, vence, vencidas, hoja: hoja?.clave, ...rangoPrecio(q),
     proveedor: proveedor && { cve: proveedor.cve, nombre: proveedor.nombre },
   };
   // Qué pide: «¿quién vende…?» y «proveedores» → proveedores; «marcas», «productos», «hojas de negociación»,
@@ -713,6 +733,7 @@ export function conContexto(actual: Intencion, previa: Intencion | null, pregunt
 function filtrosDe(nueva: Intencion, previa: Intencion): Partial<Intencion> {
   return {
     region: nueva.region ?? previa.region,
+    lugar: nueva.region ? nueva.lugar : previa.lugar,
     inventario: nueva.inventario ?? previa.inventario,
     hoja: nueva.hoja ?? previa.hoja,
     vence: nueva.vence ?? (nueva.vencidas ? undefined : previa.vence),
@@ -814,8 +835,12 @@ export function consultarCatalogo(i: Intencion, arts: Articulo[], presupuesto = 
   const aviso = i.omitidos
     ? `(La pregunta trae ${i.partes!.length + i.omitidos} temas; aquí están los primeros ${i.partes!.length}. Pide el resto en otra pregunta.)`
     : '';
+  // Los datos solo dicen la región: sin esto, el modelo contesta que en Tlaxcala no se surte nada
+  const donde = i.region && i.lugar && !sinResultados(consulta!.datos)
+    ? `${i.lugar} pertenece a la región ${REGIONES[i.region].nombre}: todo lo que sigue sí se surte en ${i.lugar}.`
+    : '';
   // El aviso va primero: si hubiera que recortar, se corta el final
-  const datos = [aviso, lados, consulta!.datos].filter(Boolean).join('\n\n');
+  const datos = [aviso, donde, lados, consulta!.datos].filter(Boolean).join('\n\n');
   // Ni con lo mínimo cabe (muchos temas en un teléfono con poca memoria): se corta en un renglón completo
   return {
     ...consulta!,
@@ -1103,6 +1128,10 @@ function consultarParte(i: Intencion, todos: Articulo[], limite: number, resumen
   return {
     ...vacia,
     datos: partes.join('\n\n'),
+    // Una región sin tema («¿qué artículos hay en Tlaxcala?») son cientos: van las cifras exactas, sin el modelo, que
+    // solo ve los primeros y dice que no hay más
+    respuesta: i.region && !texto && !i.proveedor && !i.hoja && !i.orden && !i.excluir && articulos.length
+      ? articulosDeRegion(i, i.region, conFilas) : undefined,
     nota: notaArticulos(articulos, conFilas, i),
     articulos,
     proveedores: tarjetasProveedores(i.proveedor ? arts : articulos, i.proveedor?.cve),
@@ -1173,6 +1202,25 @@ function notaArticulos(arts: Articulo[], filas: Articulo[], i: Intencion): strin
     if (enAmbos) notas.push(`${enAmbos === 1 ? 'Uno de estos artículos también está' : `${entero(enAmbos)} de estos artículos también están`} en **Oferta**, con otro precio.`);
   }
   return notas.join('\n') || undefined;
+}
+
+/** Respuesta con cifras exactas a «¿qué artículos hay en Tlaxcala?», con o sin oferta, vigencia o precio. */
+function articulosDeRegion(i: Intencion, region: string, arts: Articulo[]): string {
+  const { nombre } = REGIONES[region];
+  const productos = contar(arts, (a) => a.prod, (a) => a.producto);
+  const filtros = [
+    i.inventario && (i.inventario === 'Oferta' ? 'en oferta' : `en ${i.inventario}`),
+    i.vence !== undefined && `que vencen en ${i.vence} días o menos`,
+    i.vencidas && 'con la vigencia vencida',
+    textoPrecio(i),
+  ].filter(Boolean).map((f) => ` ${f}`).join('');
+  const total = nArt(arts);
+  return [
+    `**Hay ${cantidad(total, 'artículo')}${filtros} que se ${total === 1 ? 'surte' : 'surten'} en ${i.lugar ?? `la región ${nombre}`}**${i.lugar ? ` (región ${nombre})` : ''}, de ${cantidad(new Set(arts.map((a) => a.cve)).size, 'proveedor')}.`,
+    productos.length > 1 ? 'Los productos con más artículos:' : '',
+    ...productos.slice(0, 3).map((g) => `• **${g.etiqueta}**: ${cantidad(g.valor, 'artículo')}`),
+    total > 1 ? `\nPara ver algo en especial, pregunta por el producto; por ejemplo: «¿qué aceites hay en ${i.lugar ?? nombre}?».` : '',
+  ].filter(Boolean).join('\n');
 }
 
 /** Cifras generales del catálogo, redactadas. */
@@ -1341,7 +1389,7 @@ export function describir(i: Intencion): string {
     [...i.clave, i.marca].filter(Boolean).join(' '),
     i.proveedor && `de ${i.proveedor.nombre}`,
     i.hoja && `hoja ${i.hoja}`,
-    i.region && `región ${REGIONES[i.region].nombre}`,
+    i.region && (i.lugar ? `${i.lugar} (región ${REGIONES[i.region].nombre})` : `región ${REGIONES[i.region].nombre}`),
     i.inventario === 'Oferta' ? 'en oferta' : i.inventario && `inventario ${i.inventario}`,
     i.vence !== undefined && `vencen en ${i.vence} días o menos`,
     i.vencidas && 'vencidos',
@@ -1433,7 +1481,7 @@ export function respuestaDirecta(pregunta: string, consulta: Pick<Consulta, 'dat
   }
   if (sinResultados(datos)) return respuestaSinModelo(datos);
   // (una comparación sí va al modelo, aunque compare proveedores: ahí redactar la conclusión ayuda)
-  return i && DIRECTAS.has(i.pide) && !i.comparar ? respuesta ?? respuestaSinModelo(datos) : null;
+  return i && (DIRECTAS.has(i.pide) || respuesta) && !i.comparar ? respuesta ?? respuestaSinModelo(datos) : null;
 }
 
 /**
