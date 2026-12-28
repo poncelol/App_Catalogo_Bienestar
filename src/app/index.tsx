@@ -8,12 +8,12 @@ import Svg, { Circle, G } from 'react-native-svg';
 
 import { Aparecer, BarraAnimada, Desplegar, Entrada, NumeroAnimado, Sonar } from '@/components/abasto/animaciones';
 import { agruparProductos } from '@/components/abasto/catalogo';
-import { MapaRegiones } from '@/components/abasto/mapa';
+import { MapaRegiones, useColoresRegion } from '@/components/abasto/mapa';
 import { SelectorTema } from '@/components/abasto/selector-tema';
-import { EstadoDatos, Icono, s as ui } from '@/components/abasto/ui';
+import { Chip, EstadoDatos, Icono, s as ui } from '@/components/abasto/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
-  REGIONES, contar, diasHasta, diasVigencia, dinero, entero, fechaCorta, fechaLarga, hojasNegociacion, hoyISO, isoLocal, nArt,
+  REGIONES, SIGLAS, contar, diasHasta, diasVigencia, dinero, entero, fechaCorta, fechaLarga, hojasNegociacion, hoyISO, isoLocal, nArt,
   type Articulo, type Conteo, type Hoja,
 } from '@/data/abasto';
 import { useAbasto, type FiltrosArticulos } from '@/data/abasto-context';
@@ -94,6 +94,13 @@ export default function Inicio() {
       const tipos = contar(suyos, (a) => a.inventario).map((c) => `${c.etiqueta} ${entero(c.valor)}`).join(' · ');
       return [clave, `${tipos} · ${cveNacional.has(clave) ? 'Nacional' : 'Regional'}`];
     }));
+    // Proveedores de cada gerencia regional (y así de sus unidades operativas): los que le llevan algún artículo, de
+    // cobertura nacional o regional de esa gerencia. La cobertura del catálogo viene por gerencia, no por UO
+    const porGerencia = Object.fromEntries(SIGLAS.map((sig) => {
+      const llegan = arts.filter((a) => a.alcance === 'Nacional' || a.regiones.includes(sig));
+      return [sig, { proveedores: contar(llegan, (a) => a.cve, (a) => a.provCorto), articulos: nArt(llegan) }];
+    }));
+    const coberturaProveedor = Object.fromEntries(proveedores.map(({ clave }) => [clave, cveNacional.has(clave) ? 'Cobertura nacional' : 'Cobertura regional']));
     const detalleInventario = Object.fromEntries(inventario.map(({ clave }) => {
       const suyos = arts.filter((a) => a.inventario === clave);
       const n = distintos(suyos.map((a) => a.negociacion));
@@ -119,6 +126,8 @@ export default function Inicio() {
       hojas,
       detalleInventario,
       notasProveedor,
+      porGerencia,
+      coberturaProveedor,
       coberturaProveedores: [
         { clave: 'Nacional', proveedores: cveNacional.size, articulos: nArt(arts.filter((a) => cveNacional.has(a.cve))) },
         { clave: 'Regional', proveedores: cveRegional.size, articulos: nArt(arts.filter((a) => cveRegional.has(a.cve))) },
@@ -282,6 +291,8 @@ export default function Inicio() {
                       ))}
                     </View>
                     <Ranking items={r.proveedores.slice(0, 3)} total={r.total} notas={r.notasProveedor} onPress={(c) => verArticulos({ proveedor: c.clave })} />
+                    <ProveedoresPorUO porGerencia={r.porGerencia} notas={r.coberturaProveedor}
+                      onProveedor={(cve) => verArticulos({ proveedor: cve })} />
                   </>
                 }
                 detalle={<Ranking continua items={r.proveedores.slice(3)} total={r.total} notas={r.notasProveedor} onPress={(c) => verArticulos({ proveedor: c.clave })} />}
@@ -336,6 +347,47 @@ function EncabezadoInstitucional() {
 
 /** Renglón de una lista desplegable: `clave` es lo que se abre al tocarlo; `id`, si la clave se repite. */
 type Item = { id?: string; clave: string; texto: string; sub?: string };
+
+/**
+ * Proveedores por unidad operativa: se elige la gerencia regional y se ven sus UO y los proveedores que les surten,
+ * los 5 con más artículos y, al desplegar, el resto. La cobertura del catálogo viene por gerencia (columna COBERTURA),
+ * así que todas las UO de una gerencia tienen los mismos proveedores.
+ */
+function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
+  porGerencia: Record<string, { proveedores: Conteo[]; articulos: number }>;
+  notas: Record<string, string>;
+  onProveedor: (cve: string) => void;
+}) {
+  const t = useTheme();
+  const colores = useColoresRegion();
+  const [sig, setSig] = useState(SIGLAS[0]);
+  const { proveedores, articulos } = porGerencia[sig] ?? { proveedores: [], articulos: 0 };
+  const unidades = REGIONES[sig].unidades;
+  return (
+    <View style={styles.porUO}>
+      <Text style={[styles.tablaTitulo, { color: t.muted }]}>PROVEEDORES POR UNIDAD OPERATIVA</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.porUOChips}>
+        {SIGLAS.map((s) => (
+          <Chip key={s} texto={`${s} · ${REGIONES[s].nombre}`} color={colores[s]} activo={s === sig} onPress={() => setSig(s)} />
+        ))}
+      </ScrollView>
+      <View style={[styles.aviso, { borderColor: t.border, borderLeftColor: colores[sig], backgroundColor: t.background }]}>
+        <Text style={[styles.despTexto, { color: t.text }]}>
+          {plural(proveedores.length, 'proveedor surte', 'proveedores surten')} a {plural(unidades.length, 'unidad operativa', 'unidades operativas')}
+        </Text>
+        <Text style={[styles.nota, { color: t.textSecondary }]}>UO: {unidades.join(', ')}</Text>
+      </View>
+      <Ranking items={proveedores.slice(0, 5)} total={articulos} notas={notas} onPress={(c) => onProveedor(c.clave)} />
+      <Desplegable texto={`Los otros ${entero(Math.max(0, proveedores.length - 5))} proveedores`} color={colores[sig]}
+        items={proveedores.slice(5).map((c) => ({ clave: c.clave, texto: c.etiqueta, sub: `${plural(c.valor, 'artículo', 'artículos')} · ${notas[c.clave] ?? ''}` }))}
+        onPress={onProveedor} />
+      <Text style={[styles.nota, { color: t.muted }]}>
+        % de los {entero(articulos)} artículos que llegan a {REGIONES[sig].nombre}. La cobertura del catálogo es por gerencia
+        regional, por eso todas sus unidades operativas tienen los mismos proveedores.
+      </Text>
+    </View>
+  );
+}
 
 const plural = (n: number, uno: string, varios: string) => `${entero(n)} ${n === 1 ? uno : varios}`;
 
@@ -744,4 +796,6 @@ const styles = StyleSheet.create({
   pie: { alignItems: 'center', gap: 2, marginTop: Spacing.three },
   pieLinea: { width: 40, height: 2, marginBottom: Spacing.two },
   pieTexto: { fontSize: 11, letterSpacing: 0.3 },
+  porUO: { gap: Spacing.two, marginTop: Spacing.three },
+  porUOChips: { gap: 6, paddingVertical: 2 },
 });
