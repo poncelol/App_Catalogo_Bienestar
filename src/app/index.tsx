@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/texto';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, G } from 'react-native-svg';
@@ -363,14 +363,18 @@ function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
   const [sig, setSig] = useState(SIGLAS[0]);
   const { proveedores, articulos } = porGerencia[sig] ?? { proveedores: [], articulos: 0 };
   const unidades = REGIONES[sig].unidades;
+  const chips = SIGLAS.map((s) => (
+    <Chip key={s} texto={`${s} · ${REGIONES[s].nombre}`} color={colores[s]} activo={s === sig} onPress={() => setSig(s)} />
+  ));
   return (
     <View style={styles.porUO}>
       <Text style={[styles.tablaTitulo, { color: t.muted }]}>PROVEEDORES POR UNIDAD OPERATIVA</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.porUOChips}>
-        {SIGLAS.map((s) => (
-          <Chip key={s} texto={`${s} · ${REGIONES[s].nombre}`} color={colores[s]} activo={s === sig} onPress={() => setSig(s)} />
-        ))}
-      </ScrollView>
+      {/* En web, en varias filas: con mouse no se puede arrastrar una fila horizontal. En el teléfono, una fila que se desliza */}
+      {Platform.OS === 'web' ? (
+        <View style={[styles.porUOChips, styles.porUOChipsWeb]}>{chips}</View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.porUOChips}>{chips}</ScrollView>
+      )}
       <View style={[styles.aviso, { borderColor: t.border, borderLeftColor: colores[sig], backgroundColor: t.background }]}>
         <Text style={[styles.despTexto, { color: t.text }]}>
           {plural(proveedores.length, 'proveedor surte', 'proveedores surten')} a {plural(unidades.length, 'unidad operativa', 'unidades operativas')}
@@ -798,4 +802,5 @@ const styles = StyleSheet.create({
   pieTexto: { fontSize: 11, letterSpacing: 0.3 },
   porUO: { gap: Spacing.two, marginTop: Spacing.three },
   porUOChips: { gap: 6, paddingVertical: 2 },
+  porUOChipsWeb: { flexDirection: 'row', flexWrap: 'wrap' },
 });
