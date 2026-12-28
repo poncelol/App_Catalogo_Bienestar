@@ -27,6 +27,12 @@ export const LINK_IMAGENES = '';
  */
 export const SERVIDOR = 'https://abasto-bienestar.abasto-bienestar-servidor.workers.dev';
 
+/**
+ * El asistente usa el modelo del SERVIDOR (Workers AI, plan gratuito): no se descarga nada en el teléfono ni en el
+ * navegador. En false, vuelve al modelo dentro del dispositivo (motor-ia), que hay que descargar (~700 MB–1 GB).
+ */
+export const ASISTENTE_EN_LINEA = !!SERVIDOR;
+
 export type Archivo = 'catalogo' | 'imagenes';
 export const VINCULOS: Record<Archivo, string> = { catalogo: LINK_EXCEL, imagenes: LINK_IMAGENES };
 

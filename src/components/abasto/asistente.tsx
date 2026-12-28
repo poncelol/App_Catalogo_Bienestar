@@ -8,6 +8,7 @@ import { Entrada } from '@/components/abasto/animaciones';
 import { ArticuloDetalle } from '@/components/abasto/articulo-detalle';
 import { ChatAsistente, type Mensaje } from '@/components/abasto/asistente-chat';
 import { INFO_MOTOR, nuevaConversacion, precargarModelo } from '@/components/abasto/motor-ia';
+import { ASISTENTE_EN_LINEA } from '@/data/vinculos';
 import { Icono, s as ui } from '@/components/abasto/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import type { Articulo } from '@/data/abasto';
@@ -32,8 +33,9 @@ export function AsistenteProvider({ children }: { children: ReactNode }) {
   const [conversacion, setConversacion] = useState(0);
 
   // Con Wi-Fi, el modelo se va descargando desde que abre la app para que el asistente ya esté listo
+  // (en línea no hay nada que descargar)
   useEffect(() => {
-    precargarModelo();
+    if (!ASISTENTE_EN_LINEA) precargarModelo();
   }, []);
 
   // Desde una tarjeta del chat: se cierra la hoja y se abre el catálogo del proveedor o la ficha del producto
@@ -75,7 +77,9 @@ export function AsistenteProvider({ children }: { children: ReactNode }) {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.titulo}>Asistente</Text>
-                <Text style={styles.sub}>IA dentro de {INFO_MOTOR.lugar} · sin servicios en la nube</Text>
+                <Text style={styles.sub}>
+                  {ASISTENTE_EN_LINEA ? 'IA del servidor de la app · responde con los datos del catálogo' : `IA dentro de ${INFO_MOTOR.lugar} · sin servicios en la nube`}
+                </Text>
               </View>
               {mensajes.length ? (
                 <Pressable onPress={nueva} hitSlop={10} accessibilityLabel="Nueva conversación"

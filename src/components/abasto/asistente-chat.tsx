@@ -8,7 +8,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Entrada as Animar, Escribiendo } from '@/components/abasto/animaciones';
 import { FilaArticulo, Foto } from '@/components/abasto/catalogo';
 import { IlustracionProducto } from '@/components/abasto/ilustracion-producto';
-import { INFO_MOTOR, useMotor } from '@/components/abasto/motor-ia';
+import { INFO_MOTOR, useMotor as useMotorDispositivo } from '@/components/abasto/motor-ia';
+import { useMotorNube } from '@/components/abasto/motor-nube';
 import { Icono, s as ui } from '@/components/abasto/ui';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { contar, entero } from '@/data/abasto';
@@ -18,7 +19,11 @@ import {
   planear, presupuestoDatos, type EstadoMotor, type Grupo, type Intencion, type Mensaje, type PropsChat,
 } from '@/data/asistente';
 import { imagenProveedor } from '@/data/imagenes';
+import { ASISTENTE_EN_LINEA } from '@/data/vinculos';
 import { useTheme } from '@/hooks/use-theme';
+
+// Se decide una vez al cargar la app (así el chat siempre llama a los mismos hooks): en línea no se descarga nada
+const useMotor = ASISTENTE_EN_LINEA ? useMotorNube : useMotorDispositivo;
 
 export type { Mensaje } from '@/data/asistente';
 
