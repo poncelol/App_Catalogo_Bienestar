@@ -8,7 +8,7 @@ import Svg, { Circle, G } from 'react-native-svg';
 
 import { Aparecer, BarraAnimada, Desplegar, Entrada, NumeroAnimado, Sonar } from '@/components/abasto/animaciones';
 import { agruparProductos } from '@/components/abasto/catalogo';
-import { MapaRegiones, useColoresRegion } from '@/components/abasto/mapa';
+import { MapaRegiones, MapaZoomRegion, mezclar, useColoresRegion } from '@/components/abasto/mapa';
 import { SelectorTema } from '@/components/abasto/selector-tema';
 import { Chip, EstadoDatos, Icono, s as ui } from '@/components/abasto/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -363,6 +363,14 @@ function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
   const [sig, setSig] = useState(SIGLAS[0]);
   const { proveedores, articulos } = porGerencia[sig] ?? { proveedores: [], articulos: 0 };
   const unidades = REGIONES[sig].unidades;
+  // Tono del mapa: fuerte en la gerencia con más proveedores y ligero en la que tiene menos
+  const cuantos = SIGLAS.map((s) => porGerencia[s]?.proveedores.length ?? 0);
+  const mayor = Math.max(...cuantos), menor = Math.min(...cuantos);
+  const nivel = mayor > menor ? (proveedores.length - menor) / (mayor - menor) : 1;
+  const lugar = 1 + cuantos.filter((n) => n > proveedores.length).length;
+  const empatadas = cuantos.filter((n) => n === proveedores.length).length > 1;
+  const tono = (n: number) => mezclar(colores[sig], t.background, 0.3 + 0.7 * n);
+  const posicion = `${empatadas ? 'Empatada en el lugar' : 'Lugar'} ${lugar} de ${SIGLAS.length} por número de proveedores`;
   const chips = SIGLAS.map((s) => (
     <Chip key={s} texto={`${s} · ${REGIONES[s].nombre}`} color={colores[s]} activo={s === sig} onPress={() => setSig(s)} />
   ));
@@ -376,10 +384,30 @@ function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.porUOChips}>{chips}</ScrollView>
       )}
       <View style={[styles.aviso, { borderColor: t.border, borderLeftColor: colores[sig], backgroundColor: t.background }]}>
-        <Text style={[styles.despTexto, { color: t.text }]}>
-          {plural(proveedores.length, 'proveedor surte', 'proveedores surten')} a {plural(unidades.length, 'unidad operativa', 'unidades operativas')}
-        </Text>
-        <Text style={[styles.nota, { color: t.textSecondary }]}>UO: {unidades.join(', ')}</Text>
+        <View style={styles.porUOCuerpo}>
+          <View style={styles.porUOTexto}>
+            <Text style={[styles.despTexto, styles.porUOTitulo, { color: t.text }]}>
+              {plural(proveedores.length, 'proveedor surte', 'proveedores surten')} a {plural(unidades.length, 'unidad operativa', 'unidades operativas')}
+            </Text>
+            <Text style={[styles.nota, { color: t.textSecondary }]}>UO: {unidades.join(', ')}</Text>
+            <Text style={[styles.nota, { color: t.textSecondary }]}>{posicion}</Text>
+            {/* Escala del tono: de la gerencia con menos proveedores a la que tiene más, con la elegida marcada */}
+            <View style={styles.porUOEscala}>
+              <Text style={[styles.nota, { color: t.muted }]}>{entero(menor)}</Text>
+              <View style={styles.porUOTonos}>
+                {[0, 0.25, 0.5, 0.75, 1].map((n) => (
+                  <View key={n} style={[styles.porUOTono, { backgroundColor: tono(n) }]} />
+                ))}
+                <View style={[styles.porUOMarca, { left: `${nivel * 100}%`, backgroundColor: t.text, borderColor: t.background }]} />
+              </View>
+              <Text style={[styles.nota, { color: t.muted }]}>{entero(mayor)}</Text>
+            </View>
+          </View>
+          <View style={[styles.porUOMapa, { borderColor: t.border, backgroundColor: t.backgroundElement }]}>
+            <MapaZoomRegion sig={sig} color={tono(nivel)}
+              descripcion={`Mapa de la región ${REGIONES[sig].nombre}: ${REGIONES[sig].estados.join(', ')}. ${posicion}.`} />
+          </View>
+        </View>
       </View>
       <Ranking items={proveedores.slice(0, 5)} total={articulos} notas={notas} onPress={(c) => onProveedor(c.clave)} />
       <Desplegable texto={`Los otros ${entero(Math.max(0, proveedores.length - 5))} proveedores`} color={colores[sig]}
@@ -803,4 +831,13 @@ const styles = StyleSheet.create({
   porUO: { gap: Spacing.two, marginTop: Spacing.three },
   porUOChips: { gap: 6, paddingVertical: 2 },
   porUOChipsWeb: { flexDirection: 'row', flexWrap: 'wrap' },
+  // Texto y mapa lado a lado; en el teléfono, el mapa baja
+  porUOCuerpo: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three },
+  porUOTexto: { flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: 4 },
+  porUOTitulo: { flex: 0 },
+  porUOMapa: { flexGrow: 1, flexShrink: 1, flexBasis: 230, maxWidth: 420, borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
+  porUOEscala: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  porUOTonos: { flexDirection: 'row', flexGrow: 1, maxWidth: 160, height: 8 },
+  porUOTono: { flex: 1 },
+  porUOMarca: { position: 'absolute', top: -4, width: 6, height: 16, marginLeft: -3, borderRadius: 3, borderWidth: 1 },
 });
