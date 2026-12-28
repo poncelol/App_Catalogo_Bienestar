@@ -3,9 +3,10 @@ import { Text } from '@/components/texto';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Foto } from '@/components/abasto/catalogo';
+import { MapaRegiones, useColoresRegion } from '@/components/abasto/mapa';
 import { Chip, Icono, s as ui } from '@/components/abasto/ui';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { REGIONES, diasVigencia, dinero, fechaLarga, type Articulo } from '@/data/abasto';
+import { REGIONES, SIGLAS, diasVigencia, dinero, fechaLarga, type Articulo } from '@/data/abasto';
 import { useAbasto } from '@/data/abasto-context';
 import { creditoImagen } from '@/data/imagenes';
 import { useTheme } from '@/hooks/use-theme';
@@ -20,9 +21,21 @@ type Props = {
 export function ArticuloDetalle({ articulo: a, onClose, onVerProveedor }: Props) {
   const t = useTheme();
   const { datos } = useAbasto();
+  const colores = useColoresRegion();
   if (!a) return null;
   // El mismo ART. puede estar en varias negociaciones (p. ej. PAR y Oferta) con costo y vigencia distintos
   const negociaciones = (datos?.articulos ?? []).filter((x) => x.artId === a.artId);
+
+  // Dónde se surte: todas las regiones a las que llega por alguna de sus negociaciones. Si una es nacional, llega a
+  // todo el país. Si las negociaciones cubren regiones distintas (pasa en ~3 % de los artículos), se dice cuál cubre cuál
+  const filas = negociaciones.length ? negociaciones : [a];
+  const nacional = filas.some((n) => n.alcance === 'Nacional');
+  const siglas = nacional ? SIGLAS : SIGLAS.filter((s) => filas.some((n) => n.regiones.includes(s)));
+  const coberturaDe = (n: Articulo) =>
+    n.alcance === 'Nacional' ? 'todo el país' : SIGLAS.filter((s) => n.regiones.includes(s)).map((s) => REGIONES[s].nombre).join(', ') || 'sin regiones registradas';
+  const porNegociacion = new Set(filas.map(coberturaDe)).size > 1
+    ? filas.map((n, i) => ({ clave: `${n.negociacion || `Negociación ${i + 1}`} (${n.inventario})`, cobertura: coberturaDe(n) }))
+    : null;
   const dias = diasVigencia(a);
   const vigencia =
     a.vigencia === null
@@ -101,14 +114,34 @@ export function ArticuloDetalle({ articulo: a, onClose, onVerProveedor }: Props)
             </View>
           ) : null}
 
-          {a.alcance === 'Regional' ? (
-            <View style={[styles.tabla, { backgroundColor: t.backgroundElement, padding: Spacing.three, gap: Spacing.two }]}>
-              <Text style={[styles.etq, { color: t.muted }]}>Regiones donde se surte</Text>
-              <View style={styles.chips}>
-                {a.regiones.map((sig) => <Chip key={sig} texto={`${sig} · ${REGIONES[sig].nombre}`} />)}
+          <View style={[styles.tabla, { backgroundColor: t.backgroundElement, padding: Spacing.three, gap: Spacing.three }]}>
+            <Text style={[styles.etq, { color: t.muted }]}>Dónde se surte</Text>
+            <MapaRegiones resaltadas={siglas}
+              descripcion={nacional ? 'Mapa de México: se surte en todas las gerencias regionales'
+                : `Mapa de México: se surte en ${siglas.map((s) => REGIONES[s].nombre).join(', ')}`} />
+            <View style={styles.cobertura}>
+              <View style={[styles.insignia, { backgroundColor: nacional ? t.accent : t.blue }]}>
+                <Icono nombre={nacional ? 'mapa' : 'ubicacion'} color="#ffffff" tam={14} />
+                <Text style={styles.insigniaTexto}>{nacional ? 'Nacional' : 'Regional'}</Text>
               </View>
+              <Text style={[styles.valor, { color: t.text, flex: 1 }]}>
+                {nacional ? `Llega a las ${SIGLAS.length} gerencias regionales.` : `Llega a ${siglas.length} de ${SIGLAS.length} gerencias regionales.`}
+              </Text>
             </View>
-          ) : null}
+            {!nacional ? (
+              <View style={[styles.chips, { marginTop: 0 }]}>
+                {siglas.map((sig) => <Chip key={sig} texto={`${sig} · ${REGIONES[sig].nombre}`} color={colores[sig]} />)}
+              </View>
+            ) : null}
+            {porNegociacion ? (
+              <View style={{ gap: 4 }}>
+                <Text style={[styles.cu, { color: t.muted }]}>Según la negociación:</Text>
+                {porNegociacion.map((n) => (
+                  <Text key={n.clave} style={[styles.cu, { color: t.textSecondary }]}>• {n.clave}: {n.cobertura}</Text>
+                ))}
+              </View>
+            ) : null}
+          </View>
 
           <Pressable onPress={() => onVerProveedor(a)}
             style={({ pressed }) => [styles.boton, { backgroundColor: t.accent }, pressed && ui.presionado]}>
@@ -141,6 +174,9 @@ const styles = StyleSheet.create({
   valor: { fontSize: 15 },
   negociacion: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: 12 },
   negPrecio: { fontSize: 16, fontWeight: '700' },
+  cobertura: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  insignia: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  insigniaTexto: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
   boton: { borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   botonTexto: { color: '#fff', fontWeight: '600', fontSize: 15 },
 });

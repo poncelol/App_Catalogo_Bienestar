@@ -29,33 +29,43 @@ const CENTROS = Object.fromEntries(
 );
 
 /**
- * Mapa de México con los estados coloreados por gerencia regional. Al tocar un estado se elige su región.
- * Con `seleccion` = sigla, las demás regiones quedan en gris; con `seleccion` = NAL, todo el país va en negro.
+ * Mapa de México con los estados coloreados por gerencia regional.
+ * - Con `seleccion` = sigla, las demás regiones quedan en gris; con `seleccion` = NAL, todo el país va en negro.
+ * - Con `resaltadas` (varias siglas, p. ej. las regiones donde se surte un artículo), solo esas van en su color.
+ * - Con `onElegir`, al tocar un estado se elige su región; sin él, el mapa solo se muestra.
  */
-export function MapaRegiones({ seleccion, onElegir }: { seleccion: string | null; onElegir: (sig: string) => void }) {
+export function MapaRegiones({ seleccion = null, resaltadas, onElegir, descripcion }: {
+  seleccion?: string | null;
+  resaltadas?: readonly string[];
+  onElegir?: (sig: string) => void;
+  /** Lo que dice el mapa, para el lector de pantalla. */
+  descripcion?: string;
+}) {
   const t = useTheme();
   const colores = useColoresRegion();
   const nacional = seleccion === NAL;
+  const apagada = (sig: string) => (resaltadas ? !resaltadas.includes(sig) : !!seleccion && !nacional && sig !== seleccion);
   const color = (sig: string | undefined) => {
     if (nacional) return NEGRO;
     if (!sig) return t.backgroundSelected;   // Ciudad de México: sin unidad operativa
-    return seleccion && sig !== seleccion ? t.border : colores[sig];
+    return apagada(sig) ? t.border : colores[sig];
   };
   return (
-    <View style={{ width: '100%', aspectRatio: MAPA_ANCHO / MAPA_ALTO }}>
+    <View style={{ width: '100%', aspectRatio: MAPA_ANCHO / MAPA_ALTO }}
+      accessible={!!descripcion} accessibilityRole={descripcion ? 'image' : undefined} accessibilityLabel={descripcion}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${MAPA_ANCHO} ${MAPA_ALTO}`}>
         <G>
           {ESTADOS.map((e) => {
             const sig = ESTADO_REGION[e.nombre];
             return (
               <Path key={e.nombre} d={e.d} fill={color(sig)} stroke={t.backgroundElement} strokeWidth={1.5}
-                onPress={sig ? () => onElegir(sig) : undefined} />
+                onPress={sig && onElegir ? () => onElegir(sig) : undefined} />
             );
           })}
         </G>
         {SIGLAS.map((sig) => (
           <SvgText key={sig} x={CENTROS[sig][0]} y={CENTROS[sig][1] + 7} fontSize={22} fontWeight="bold" textAnchor="middle"
-            fill={seleccion && !nacional && sig !== seleccion ? t.muted : '#ffffff'} onPress={() => onElegir(sig)}>
+            fill={apagada(sig) ? t.muted : '#ffffff'} onPress={onElegir ? () => onElegir(sig) : undefined}>
             {sig}
           </SvgText>
         ))}
