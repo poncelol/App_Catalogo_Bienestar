@@ -350,7 +350,8 @@ type Item = { id?: string; clave: string; texto: string; sub?: string };
 
 /**
  * Proveedores por unidad operativa: se elige la gerencia regional y se ven sus UO y los proveedores que les surten,
- * los 5 con más artículos y, al desplegar, el resto. La cobertura del catálogo viene por gerencia (columna COBERTURA),
+ * los 5 con más artículos y, al desplegar, el resto en la misma lista (como en Productos). Las gerencias van de la que
+ * tiene más proveedores a la que tiene menos; si empatan, primero la que recibe más artículos. La cobertura del catálogo viene por gerencia (columna COBERTURA),
  * así que todas las UO de una gerencia tienen los mismos proveedores.
  */
 function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
@@ -360,7 +361,13 @@ function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
 }) {
   const t = useTheme();
   const colores = useColoresRegion();
-  const [sig, setSig] = useState(SIGLAS[0]);
+  const orden = useMemo(() => {
+    const n = (s: string) => porGerencia[s]?.proveedores.length ?? 0;
+    return [...SIGLAS].sort((a, b) => n(b) - n(a) || (porGerencia[b]?.articulos ?? 0) - (porGerencia[a]?.articulos ?? 0));
+  }, [porGerencia]);
+  const [elegida, setElegida] = useState<string | null>(null);
+  const [todos, setTodos] = useState(false);
+  const sig = elegida ?? orden[0];
   const { proveedores, articulos } = porGerencia[sig] ?? { proveedores: [], articulos: 0 };
   const unidades = REGIONES[sig].unidades;
   // Tono del mapa: fuerte en la gerencia con más proveedores y ligero en la que tiene menos
@@ -371,8 +378,8 @@ function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
   const empatadas = cuantos.filter((n) => n === proveedores.length).length > 1;
   const tono = (n: number) => mezclar(colores[sig], t.background, 0.3 + 0.7 * n);
   const posicion = `${empatadas ? 'Empatada en el lugar' : 'Lugar'} ${lugar} de ${SIGLAS.length} por número de proveedores`;
-  const chips = SIGLAS.map((s) => (
-    <Chip key={s} texto={`${s} · ${REGIONES[s].nombre}`} color={colores[s]} activo={s === sig} onPress={() => setSig(s)} />
+  const chips = orden.map((s) => (
+    <Chip key={s} texto={`${s} · ${REGIONES[s].nombre}`} color={colores[s]} activo={s === sig} onPress={() => setElegida(s)} />
   ));
   return (
     <View style={styles.porUO}>
@@ -410,9 +417,20 @@ function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
         </View>
       </View>
       <Ranking items={proveedores.slice(0, 5)} total={articulos} notas={notas} onPress={(c) => onProveedor(c.clave)} />
-      <Desplegable texto={`Los otros ${entero(Math.max(0, proveedores.length - 5))} proveedores`} color={colores[sig]}
-        items={proveedores.slice(5).map((c) => ({ clave: c.clave, texto: c.etiqueta, sub: `${plural(c.valor, 'artículo', 'artículos')} · ${notas[c.clave] ?? ''}` }))}
-        onPress={onProveedor} />
+      {proveedores.length > 5 ? (
+        <>
+          {/* La clave hace que la lista vuelva a entrar al cambiar de región */}
+          {todos ? (
+            <Desplegar key={sig}>
+              <Ranking continua items={proveedores.slice(5)} total={articulos} notas={notas} onPress={(c) => onProveedor(c.clave)} />
+            </Desplegar>
+          ) : null}
+          <Pressable onPress={() => setTodos(!todos)} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: todos }}
+            style={({ pressed }) => [styles.porUOTodos, { borderTopColor: t.border }, pressed && ui.presionado]}>
+            <Text style={[styles.enlace, { color: t.textSecondary }]}>{todos ? 'Mostrar menos' : `Mostrar los otros ${plural(proveedores.length - 5, 'proveedor', 'proveedores')}`}</Text>
+          </Pressable>
+        </>
+      ) : null}
       <Text style={[styles.nota, { color: t.muted }]}>
         % de los {entero(articulos)} artículos que llegan a {REGIONES[sig].nombre}. La cobertura del catálogo es por gerencia
         regional, por eso todas sus unidades operativas tienen los mismos proveedores.
@@ -835,6 +853,7 @@ const styles = StyleSheet.create({
   porUOCuerpo: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three },
   porUOTexto: { flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: 4 },
   porUOTitulo: { flex: 0 },
+  porUOTodos: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: Spacing.two },
   porUOMapa: { flexGrow: 1, flexShrink: 1, flexBasis: 230, maxWidth: 420, borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   porUOEscala: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   porUOTonos: { flexDirection: 'row', flexGrow: 1, maxWidth: 160, height: 8 },
