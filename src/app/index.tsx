@@ -243,7 +243,7 @@ export default function Inicio() {
                 onAccion={() => router.navigate('/productos')}
                 textoDetalle={`Mostrar todos (${entero(r.productos.length)})`}
                 resumen={<Ranking items={r.productos.slice(0, 3).map((p) => ({ clave: p.prod, etiqueta: p.nombre, valor: p.articulos }))} total={r.total} />}
-                detalle={<Ranking continua items={r.productos.slice(3).map((p) => ({ clave: p.prod, etiqueta: p.nombre, valor: p.articulos }))} total={r.total} />}
+                detalle={<Ranking continuaDe={r.productos[0]?.articulos} items={r.productos.slice(3).map((p) => ({ clave: p.prod, etiqueta: p.nombre, valor: p.articulos }))} total={r.total} />}
               />
 
               <SeccionResumen
@@ -295,7 +295,7 @@ export default function Inicio() {
                       onProveedor={(cve) => verArticulos({ proveedor: cve })} />
                   </>
                 }
-                detalle={<Ranking continua items={r.proveedores.slice(3)} total={r.total} notas={r.notasProveedor} onPress={(c) => verArticulos({ proveedor: c.clave })} />}
+                detalle={<Ranking continuaDe={r.proveedores[0]?.valor} items={r.proveedores.slice(3)} total={r.total} notas={r.notasProveedor} onPress={(c) => verArticulos({ proveedor: c.clave })} />}
               />
             </>
           ) : null}
@@ -422,7 +422,7 @@ function ProveedoresPorUO({ porGerencia, notas, onProveedor }: {
           {/* La clave hace que la lista vuelva a entrar al cambiar de región */}
           {todos ? (
             <Desplegar key={sig}>
-              <Ranking continua items={proveedores.slice(5)} total={articulos} notas={notas} onPress={(c) => onProveedor(c.clave)} />
+              <Ranking continuaDe={proveedores[0].valor} items={proveedores.slice(5)} total={articulos} notas={notas} onPress={(c) => onProveedor(c.clave)} />
             </Desplegar>
           ) : null}
           <Pressable onPress={() => setTodos(!todos)} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: todos }}
@@ -725,18 +725,21 @@ function Tabla({ filas, total, titulo }: { filas: [string, number, string][]; to
   );
 }
 
-/** Los primeros lugares con cantidad y barra de proporción. `continua`: sigue a otra lista ya mostrada. */
-function Ranking({ items, total, continua = false, titulo, onPress, notas }: {
-  items: Conteo[]; total: number; continua?: boolean; titulo?: string; onPress?: (c: Conteo) => void; notas?: Record<string, string>;
+/**
+ * Los primeros lugares con cantidad y barra de proporción. `continuaDe`: sigue a otra lista ya mostrada, y es el valor
+ * de su primer lugar; así las barras de las dos se miden igual.
+ */
+function Ranking({ items, total, continuaDe, titulo, onPress, notas }: {
+  items: Conteo[]; total: number; continuaDe?: number; titulo?: string; onPress?: (c: Conteo) => void; notas?: Record<string, string>;
 }) {
   const t = useTheme();
-  const max = Math.max(...items.map((i) => i.valor), 1);
+  const max = Math.max(...items.map((i) => i.valor), continuaDe ?? 1, 1);
   return (
     <View>
       {titulo ? <Text style={[styles.tablaTitulo, { color: t.muted }]}>{titulo.toUpperCase()}</Text> : null}
       {items.map((c, i) => (
         <Pressable key={c.clave} onPress={onPress ? () => onPress(c) : undefined} disabled={!onPress}
-          style={({ pressed }) => [styles.rank, (i > 0 || continua) && { borderTopColor: t.border, borderTopWidth: StyleSheet.hairlineWidth }, pressed && ui.presionado]}>
+          style={({ pressed }) => [styles.rank, (i > 0 || continuaDe !== undefined) && { borderTopColor: t.border, borderTopWidth: StyleSheet.hairlineWidth }, pressed && ui.presionado]}>
           <View style={{ flex: 1, gap: 5 }}>
             <View style={styles.rankFila}>
               <Text style={[styles.rankNombre, { color: t.text }]} numberOfLines={1}>{c.etiqueta}</Text>
